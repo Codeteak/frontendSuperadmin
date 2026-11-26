@@ -36,6 +36,12 @@ import type {
   ShopDetail,
   ShopEcomSettings,
   ShopListItem,
+  ShopBanner,
+  ShopBannerListResponse,
+  ShopBannerPresignResponse,
+  ShopBannerVerifyResponse,
+  CreateShopBannerInput,
+  UpdateShopBannerInput,
   ShopCategory,
   ShopProduct,
   ShopProductCreateInput,
@@ -1684,6 +1690,141 @@ export async function mockPutPromotion(
   input: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   return delay({ ...input, updated: true });
+}
+
+const SHOP_BANNER_MAX = 6;
+let mockBannerSeq = 100;
+const mockBannersByShop: Record<string, ShopBanner[]> = {
+  SHOP001: [
+    {
+      id: 1,
+      shop_id: "SHOP001",
+      image_url: "https://cdn.yaadro.ae/images/shops/SHOP001/banners/demo-1.webp",
+      image_s3_key: "images/shops/SHOP001/banners/demo-1.webp",
+      link_type: null,
+      link_value: null,
+      sort_order: 0,
+      is_active: true,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+  ],
+};
+
+export async function mockListShopBanners(
+  shopId: string,
+): Promise<ShopBannerListResponse> {
+  const banners = [...(mockBannersByShop[shopId] ?? [])].sort(
+    (a, b) => a.sort_order - b.sort_order || a.id - b.id,
+  );
+  return delay({ banners, max_banners: SHOP_BANNER_MAX });
+}
+
+export async function mockCreateShopBanner(
+  shopId: string,
+  input: CreateShopBannerInput,
+): Promise<ShopBanner> {
+  const list = mockBannersByShop[shopId] ?? (mockBannersByShop[shopId] = []);
+  if (list.length >= SHOP_BANNER_MAX) {
+    throw new Error(`Maximum of ${SHOP_BANNER_MAX} banners allowed per shop`);
+  }
+  const maxSort = list.reduce((m, b) => Math.max(m, b.sort_order), -1);
+  const now = new Date().toISOString();
+  const banner: ShopBanner = {
+    id: ++mockBannerSeq,
+    shop_id: shopId,
+    image_url: `https://cdn.yaadro.ae/${input.image_s3_key}`,
+    image_s3_key: input.image_s3_key,
+    link_type: input.link_type ?? null,
+    link_value: input.link_value ?? null,
+    sort_order: maxSort + 1,
+    is_active: input.is_active !== false,
+    created_at: now,
+    updated_at: now,
+  };
+  list.push(banner);
+  return delay(banner);
+}
+
+export async function mockUpdateShopBanner(
+  shopId: string,
+  bannerId: number,
+  input: UpdateShopBannerInput,
+): Promise<ShopBanner> {
+  const list = mockBannersByShop[shopId] ?? [];
+  const idx = list.findIndex((b) => b.id === bannerId);
+  if (idx < 0) throw new Error("Banner not found");
+  const current = list[idx]!;
+  const next: ShopBanner = {
+    ...current,
+    ...(input.image_s3_key
+      ? {
+          image_s3_key: input.image_s3_key,
+          image_url: `https://cdn.yaadro.ae/${input.image_s3_key}`,
+        }
+      : {}),
+    ...(input.clear_link
+      ? { link_type: null, link_value: null }
+      : {
+          ...(input.link_type !== undefined ? { link_type: input.link_type } : {}),
+          ...(input.link_value !== undefined ? { link_value: input.link_value } : {}),
+        }),
+    ...(input.is_active !== undefined ? { is_active: input.is_active } : {}),
+    updated_at: new Date().toISOString(),
+  };
+  list[idx] = next;
+  return delay(next);
+}
+
+export async function mockDeleteShopBanner(
+  shopId: string,
+  bannerId: number,
+): Promise<{ deleted: true; id: number }> {
+  const list = mockBannersByShop[shopId] ?? [];
+  mockBannersByShop[shopId] = list.filter((b) => b.id !== bannerId);
+  return delay({ deleted: true as const, id: bannerId });
+}
+
+export async function mockReorderShopBanners(
+  shopId: string,
+  orderedIds: number[],
+): Promise<{ banners: ShopBanner[] }> {
+  const list = mockBannersByShop[shopId] ?? [];
+  const byId = new Map(list.map((b) => [b.id, b]));
+  const next = orderedIds.map((id, index) => {
+    const row = byId.get(id);
+    if (!row) throw new Error("Invalid reorder ids");
+    return { ...row, sort_order: index, updated_at: new Date().toISOString() };
+  });
+  mockBannersByShop[shopId] = next;
+  return delay({ banners: next });
+}
+
+export async function mockPresignShopBannerUpload(
+  shopId: string,
+): Promise<ShopBannerPresignResponse> {
+  const path_key = `images/shops/${shopId}/banners/mock-${Date.now()}.webp`;
+  return delay({
+    upload_url: `https://upload.example.local/${path_key}`,
+    path_key,
+    content_type: "image/webp",
+    content_length: 1024,
+    expires_in_seconds: 900,
+    required_headers: { "Content-Type": "image/webp" },
+    verification_required: true,
+    storage_lane: "public",
+  });
+}
+
+export async function mockVerifyShopBannerUpload(
+  shopId: string,
+  pathKey: string,
+): Promise<ShopBannerVerifyResponse> {
+  const prefix = `images/shops/${shopId}/banners/`;
+  if (!pathKey.startsWith(prefix)) {
+    throw new Error("Media path is outside shop banner scope");
+  }
+  return delay({ path_key: pathKey, content_type: "image/webp" });
 }
 
 export async function mockListRiders(

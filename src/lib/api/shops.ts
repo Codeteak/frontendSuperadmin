@@ -17,18 +17,25 @@ import {
   mockBulkUpsertShopProducts,
   mockCreateShopCategory,
   mockCreateShopProduct,
+  mockCreateShopBanner,
+  mockDeleteShopBanner,
   mockDeleteShopCategory,
   mockDeleteShopProduct,
   mockGetShopProduct,
+  mockListShopBanners,
   mockListShopCategories,
   mockListShopProducts,
   mockListShops,
   mockPatchShop,
+  mockPresignShopBannerUpload,
   mockPutPromotion,
+  mockReorderShopBanners,
   mockRestoreShop,
   mockRotateShopIntegrationToken,
   mockTriggerShopLogout,
+  mockUpdateShopBanner,
   mockUpdateShopProduct,
+  mockVerifyShopBannerUpload,
 } from "@/lib/mock-data";
 import {
   SHOP_USER_ID_MAX,
@@ -47,12 +54,18 @@ import type {
   ShopEcomSettings,
   ShopListItem,
   BulkShopCategoryResult,
+  CreateShopBannerInput,
+  ShopBanner,
+  ShopBannerListResponse,
+  ShopBannerPresignResponse,
+  ShopBannerVerifyResponse,
   ShopCategory,
   ShopProduct,
   ShopProductCreateInput,
   ShopProductUpdateInput,
   ShopStatus,
   TriggerShopLogoutResponse,
+  UpdateShopBannerInput,
 } from "@/types/api";
 import type {
   ConnectShopWhatsAppInput,
@@ -821,6 +834,96 @@ export function putPromotion(shopId: string, input: Record<string, unknown>) {
     method: "PUT",
     body: JSON.stringify(input),
   });
+}
+
+export function listShopBanners(shopId: string) {
+  if (isDevelopmentMode()) return mockListShopBanners(shopId);
+  return apiFetch<ShopBannerListResponse>(`/v2/shops/${shopId}/banners`);
+}
+
+export function createShopBanner(shopId: string, input: CreateShopBannerInput) {
+  if (isDevelopmentMode()) return mockCreateShopBanner(shopId, input);
+  return apiFetch<ShopBanner>(`/v2/shops/${shopId}/banners`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateShopBanner(
+  shopId: string,
+  bannerId: number,
+  input: UpdateShopBannerInput,
+) {
+  if (isDevelopmentMode()) return mockUpdateShopBanner(shopId, bannerId, input);
+  return apiFetch<ShopBanner>(`/v2/shops/${shopId}/banners/${bannerId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteShopBanner(shopId: string, bannerId: number) {
+  if (isDevelopmentMode()) return mockDeleteShopBanner(shopId, bannerId);
+  return apiFetch<{ deleted?: boolean; id?: number }>(
+    `/v2/shops/${shopId}/banners/${bannerId}`,
+    { method: "DELETE" },
+  );
+}
+
+export function reorderShopBanners(shopId: string, orderedIds: number[]) {
+  if (isDevelopmentMode()) return mockReorderShopBanners(shopId, orderedIds);
+  return apiFetch<{ banners: ShopBanner[] }>(
+    `/v2/shops/${shopId}/banners/reorder`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ ordered_ids: orderedIds }),
+    },
+  );
+}
+
+export function presignShopBannerUpload(
+  shopId: string,
+  input: {
+    content_type: "image/jpeg" | "image/png" | "image/webp";
+    content_length: number;
+    object_id?: string;
+  },
+) {
+  if (isDevelopmentMode()) return mockPresignShopBannerUpload(shopId);
+  return apiFetch<ShopBannerPresignResponse>(
+    `/v2/shops/${shopId}/media/presign-upload`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        asset_kind: "shop_banner",
+        content_type: input.content_type,
+        content_length: input.content_length,
+        ...(input.object_id ? { object_id: input.object_id } : {}),
+      }),
+    },
+  );
+}
+
+export function verifyShopBannerUpload(
+  shopId: string,
+  input: {
+    path_key: string;
+    content_type: "image/jpeg" | "image/png" | "image/webp";
+  },
+) {
+  if (isDevelopmentMode()) {
+    return mockVerifyShopBannerUpload(shopId, input.path_key);
+  }
+  return apiFetch<ShopBannerVerifyResponse>(
+    `/v2/shops/${shopId}/media/verify-upload`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        path_key: input.path_key,
+        content_type: input.content_type,
+        asset_kind: "shop_banner",
+      }),
+    },
+  );
 }
 
 export function getShopWhatsApp(shopId: string) {

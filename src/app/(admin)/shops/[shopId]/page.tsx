@@ -21,6 +21,7 @@ import { ShopEcomTab } from "@/components/shops/shop-ecom-tab";
 import { ShopPosTab } from "@/components/shops/shop-pos-tab";
 import { ShopWhatsAppTab } from "@/components/shops/shop-whatsapp-tab";
 import { ShopCategoriesTab } from "@/components/shops/shop-categories-tab";
+import { ShopBannersTab } from "@/components/shops/shop-banners-tab";
 import { ShopProductsTab } from "@/components/shops/shop-products-tab";
 import {
   ShopConfirmDialog,
@@ -126,6 +127,7 @@ const TABS = [
   "ecom",
   "products",
   "categories",
+  "banners",
   "delivery",
   "subscription",
   "promotion",
@@ -143,6 +145,7 @@ const TAB_LABELS: Record<Tab, string> = {
   ecom: "Ecom",
   products: "Products",
   categories: "Categories",
+  banners: "Banners",
   delivery: "Delivery",
   subscription: "Subscription",
   promotion: "Promotion",
@@ -552,6 +555,9 @@ export default function ShopDetailPage() {
         ) : null}
         {tab === "products" ? <ShopProductsTab shopId={shopId} /> : null}
         {tab === "categories" ? <ShopCategoriesTab shopId={shopId} /> : null}
+        {tab === "banners" ? (
+          <ShopBannersTab shopId={shopId} shop={shop} />
+        ) : null}
         {tab === "delivery" ? (
           <DeliveryTab shopId={shopId} shop={shop} onSaved={loadShop} />
         ) : null}

@@ -9,6 +9,7 @@ import {
   listAllShops,
   listAllShopCategories,
   listAllShopProducts,
+  listShopBanners,
   listShopProducts,
   listShops,
   getShopWhatsApp,
@@ -47,6 +48,7 @@ export const shopKeys = {
   subscription: (shopId: string) =>
     [...shopKeys.all, "subscription", shopId] as const,
   promotion: (shopId: string) => [...shopKeys.all, "promotion", shopId] as const,
+  banners: (shopId: string) => [...shopKeys.all, "banners", shopId] as const,
   riders: (shopId: string, params: Record<string, unknown>) =>
     [...shopKeys.all, "riders", shopId, params] as const,
   rider: (shopId: string, dpId: string) =>
@@ -148,6 +150,15 @@ export function shopPromotionQuery(shopId: string) {
     queryKey: shopKeys.promotion(shopId),
     queryFn: () => getPromotion(shopId),
     enabled: Boolean(shopId),
+  });
+}
+
+export function shopBannersQuery(shopId: string) {
+  return queryOptions({
+    queryKey: shopKeys.banners(shopId),
+    queryFn: () => listShopBanners(shopId),
+    enabled: Boolean(shopId),
+    staleTime: 15_000,
   });
 }
 

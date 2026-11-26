@@ -162,6 +162,58 @@ export type ShopPromotionSettings = {
   [key: string]: unknown;
 };
 
+export type ShopBannerLinkType = "external" | "product" | "category" | "path";
+
+export type ShopBanner = {
+  id: number;
+  shop_id: string;
+  image_url: string | null;
+  image_s3_key: string;
+  link_type: ShopBannerLinkType | null;
+  link_value: string | null;
+  sort_order: number;
+  is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+export type ShopBannerListResponse = {
+  banners: ShopBanner[];
+  max_banners: number;
+};
+
+export type CreateShopBannerInput = {
+  image_s3_key: string;
+  link_type?: ShopBannerLinkType | null;
+  link_value?: string | null;
+  is_active?: boolean;
+};
+
+export type UpdateShopBannerInput = {
+  image_s3_key?: string | null;
+  link_type?: ShopBannerLinkType | null;
+  link_value?: string | null;
+  clear_link?: boolean;
+  is_active?: boolean;
+};
+
+export type ShopBannerPresignResponse = {
+  upload_url: string;
+  path_key: string;
+  content_type: string;
+  content_length: number;
+  expires_in_seconds: number;
+  required_headers: Record<string, string>;
+  verification_required: boolean;
+  storage_lane: string;
+};
+
+export type ShopBannerVerifyResponse = {
+  path_key: string;
+  content_type?: string;
+  content_length?: number;
+};
+
 export type ShopServiceConfigEntry = {
   enabled?: boolean;
   min_order_amount?: number;
