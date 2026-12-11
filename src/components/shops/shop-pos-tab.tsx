@@ -315,7 +315,7 @@ function ShopPosTabContent({ shopId }: { shopId: string }) {
       order_pull_enabled: lanePreset.order_pull_enabled,
       ...(provider === "cratis"
         ? {
-            base_url: "https://online.cratis.live",
+            base_url: "https://cratisdxb.com",
             auth_type: "bearer",
             // Doc/test default; Cratis-issued slug (later prod may be yaadro via this field).
             provider_slug: "hnc",

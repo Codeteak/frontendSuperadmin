@@ -505,7 +505,7 @@ const LANE_FIELD_EXTRAS: PosPlaybookField[] = [
     how: "Use seeded cratis template. Fill shop URL, bearer, tenants. Do not clone generic. If shop ecom confirmation is ON, first order create POST waits until Accept.",
     workflow:
       "Cratis brand onboards → pick cratis-v1 → per store URL + codes → with confirmation off, checkout prints immediately; with confirmation on, Accept then prints.",
-    example: "Template cratis-v1 + shop https://online.cratis.live…",
+    example: "Template cratis-v1 + shop https://cratisdxb.com…",
   },
   {
     name: "Lane B — Saleculator",
