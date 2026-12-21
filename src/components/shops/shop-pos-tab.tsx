@@ -33,6 +33,10 @@ import { parseApiFormError } from "@/lib/api-form-error";
 import { appToast } from "@/lib/app-toast";
 import { deviceLinkLabel } from "@/lib/pos/contract";
 import {
+  CRATIS_DEFAULT_MENU_PATH,
+  parseCratisMenuPath,
+} from "@/lib/pos/cratis-menu-path";
+import {
   POS_SHOP_FALLBACK_PLAYBOOK,
   POS_SHOP_OPERATE_PLAYBOOK,
   POS_SHOP_PLAYBOOK,
@@ -319,7 +323,7 @@ function ShopPosTabContent({ shopId }: { shopId: string }) {
             auth_type: "bearer",
             // Doc/test default; Cratis-issued slug (later prod may be yaadro via this field).
             provider_slug: "hnc",
-            menu_path: "/cratis/pos/",
+            menu_path: CRATIS_DEFAULT_MENU_PATH,
             orders_path: "/hnc/orders/",
             timezone: "Asia/Dubai",
             channel: "1",
@@ -430,9 +434,17 @@ function ShopPosTabContent({ shopId }: { shopId: string }) {
 
     const account = form.account.trim();
     const location = form.location.trim();
-    // Handover: menu is fixed at /cratis/pos/; orders use /{providerSlug}/orders/.
-    const menuPath =
-      selectedProvider === "cratis" ? "/cratis/pos/" : form.menu_path.trim();
+    // Cratis: menu path is set per shop; orders use /{providerSlug}/orders/.
+    let menuPath = form.menu_path.trim();
+    if (selectedProvider === "cratis") {
+      const parsed = parseCratisMenuPath(form.menu_path, form.base_url);
+      if ("error" in parsed) {
+        setError(parsed.error);
+        appToast.error(parsed.error);
+        return;
+      }
+      menuPath = parsed.path;
+    }
     const ordersPath =
       selectedProvider === "cratis"
         ? `/${providerSlug}/orders/`
@@ -924,9 +936,15 @@ function ShopPosTabContent({ shopId }: { shopId: string }) {
                 </Field>
                 <Field
                   label="Menu URL"
-                  hint="Fixed Cratis menu path (not under the order slug)."
+                  hint="Menu path from Cratis, e.g. /cratis_test/pos/. You can paste the full URL; account and location are added automatically."
                 >
-                  <Input value="/cratis/pos/" readOnly />
+                  <Input
+                    value={form.menu_path}
+                    onChange={(e) =>
+                      setForm({ ...form, menu_path: e.target.value })
+                    }
+                    placeholder={CRATIS_DEFAULT_MENU_PATH}
+                  />
                 </Field>
                 <Field
                   label="Cratis account"
