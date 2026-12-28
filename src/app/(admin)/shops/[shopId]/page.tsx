@@ -478,7 +478,7 @@ export default function ShopDetailPage() {
       <div className="px-6 pt-4 pb-8 sm:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <Button variant="ghost" size="sm" className="-ml-2" render={<Link href="/shops" />}>
-            â† Shops
+            {"\u2190"} Shops
           </Button>
           <div className="flex flex-wrap items-center gap-2">
             {shop.is_deleted ? (
