@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -33,7 +33,6 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { DetailList } from "@/components/shared/detail-list";
 import { PhoneValue } from "@/components/shared/phone-value";
 import {
-  EmptyState,
   ErrorState,
   LoadingState,
   StatusBadge,
@@ -99,7 +98,6 @@ import {
 import { digitsOnly, isValidPhone } from "@/lib/shop-create-validation";
 import { validateShopDeliverySettings } from "@/lib/delivery-settings";
 import { toE164Phone } from "@yaadro/phone-kit";
-import { cn } from "@/lib/utils";
 import {
   cascadeVenueMasterFlagsSnake,
   hasQrCapableServiceSnake,
@@ -615,18 +613,6 @@ export default function ShopDetailPage() {
   );
 }
 
-function formatDetailValue(value: unknown): string {
-  if (value == null || value === "") return "";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
 function formatDetailDate(iso?: string | null) {
   if (!iso) return "";
   const date = new Date(iso);
@@ -675,13 +661,16 @@ function OverviewTab({
   const [locationOpen, setLocationOpen] = useState(false);
   const [editing, setEditing] = useState(false);
 
-  useEffect(() => {
+  // Reset the form during render when the source data changes.
+  const [formSource, setFormSource] = useState(initialForm);
+  if (formSource !== initialForm) {
+    setFormSource(initialForm);
     setForm(initialForm);
     setEditing(false);
     setError(null);
     setFieldErrors({});
     setHighlightFields([]);
-  }, [initialForm]);
+  }
 
   function overviewFieldInvalid(field: string) {
     return highlightFields.includes(field) || Boolean(fieldErrors[field]);
@@ -1328,12 +1317,14 @@ function FeaturesTab({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [highlightFields, setHighlightFields] = useState<string[]>([]);
 
-  useEffect(() => {
+  const [formShop, setFormShop] = useState(shop);
+  if (formShop !== shop) {
+    setFormShop(shop);
     setForm(readShopFeatures(shop));
     setError(null);
     setFieldErrors({});
     setHighlightFields([]);
-  }, [shop]);
+  }
 
   function clearFieldError(key: string) {
     setFieldErrors((prev) => {
@@ -1789,9 +1780,11 @@ function DeliveryTab({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [formDelivery, setFormDelivery] = useState(shop.delivery);
+  if (formDelivery !== shop.delivery) {
+    setFormDelivery(shop.delivery);
     setForm(deliveryFormFromData(shop.delivery));
-  }, [shop.delivery]);
+  }
 
   function setField<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -2238,15 +2231,17 @@ function PromotionTab({
 
   const promotionQuery = useQuery(shopPromotionQuery(shopId));
 
-  useEffect(() => {
+  const [syncedData, setSyncedData] = useState<typeof promotionQuery.data>();
+  const [syncedPromotion, setSyncedPromotion] = useState(shop.promotion);
+  if (syncedData !== promotionQuery.data || syncedPromotion !== shop.promotion) {
+    setSyncedData(promotionQuery.data);
+    setSyncedPromotion(shop.promotion);
     if (promotionQuery.data) {
       setForm(promotionFormFromData(promotionQuery.data));
-      return;
-    }
-    if (shop.promotion) {
+    } else if (shop.promotion) {
       setForm(promotionFormFromData(shop.promotion));
     }
-  }, [promotionQuery.data, shop.promotion]);
+  }
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
