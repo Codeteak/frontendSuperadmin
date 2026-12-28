@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArchiveRestoreIcon,
   EraserIcon,
   PencilIcon,
   PlusIcon,
@@ -11,6 +12,11 @@ import {
   UploadIcon,
 } from "lucide-react";
 
+import {
+  CatalogActionDialog,
+  type CatalogAction,
+} from "@/components/shops/catalog/catalog-action-dialog";
+import { CatalogFilterChips } from "@/components/shops/catalog/catalog-subnav";
 import { ShopProductFormDialog } from "@/components/shops/shop-product-form-dialog";
 import { ShopProductsBulkDialog } from "@/components/shops/shop-products-bulk-dialog";
 import {
@@ -29,13 +35,22 @@ import {
 import { ApiError } from "@/lib/api";
 import { parseApiFormError } from "@/lib/api-form-error";
 import { appToast } from "@/lib/app-toast";
+import { bulkRestoreShopProducts } from "@/lib/api/shop-catalog";
+import { bulkDeleteShopProducts } from "@/lib/api/shops";
+import { describeBulkOutcome } from "@/lib/catalog/bulk-outcome";
 import {
-  bulkDeleteShopProducts,
-  deleteShopProduct,
-} from "@/lib/api/shops";
-import { shopKeys, shopProductsQuery } from "@/lib/queries/shops";
+  shopCatalogSummaryQuery,
+  shopKeys,
+  shopProductsQuery,
+} from "@/lib/queries/shops";
 import { formatCurrency } from "@/lib/utils";
-import type { ShopProduct } from "@/types/api";
+import type { ShopProduct, ShopProductDeletedFilter } from "@/types/api";
+
+const PRODUCT_NOUN = { one: "product", many: "products" };
+
+function productName(product: ShopProduct) {
+  return product.product_name ?? product.name ?? `#${product.id}`;
+}
 
 type ShopProductsTabProps = {
   shopId: string;
@@ -57,15 +72,24 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
   const [editProductId, setEditProductId] = useState<number | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkMode, setBulkMode] = useState<"create" | "update" | "upsert">("upsert");
-  const [busyDelete, setBusyDelete] = useState(false);
+  const [deletedFilter, setDeletedFilter] =
+    useState<ShopProductDeletedFilter>("exclude");
+  const [pending, setPending] = useState<{
+    action: CatalogAction;
+    rows: ShopProduct[];
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
 
   function openBulk(mode: "create" | "update" | "upsert" = "upsert") {
     setBulkMode(mode);
     setBulkOpen(true);
   }
 
-  const productsQuery = useQuery(shopProductsQuery(shopId));
-  const items = productsQuery.data?.items ?? [];
+  const productsQuery = useQuery(
+    shopProductsQuery(shopId, { deleted: deletedFilter }),
+  );
+  const summary = useQuery(shopCatalogSummaryQuery(shopId)).data;
+  const items = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data]);
   const loading = productsQuery.isPending;
   const error = productsQuery.error
     ? productsQuery.error instanceof Error
@@ -83,12 +107,17 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
   const allSelected =
     selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
   const someSelected = selectableIds.some((id) => selected.has(id));
+  const selectedRows = items.filter((p) => selected.has(Number(p.id)));
+  const selectedLive = selectedRows.filter((p) => !p.is_deleted);
+  const selectedDeleted = selectedRows.filter((p) => p.is_deleted);
 
   async function refresh() {
     await queryClient.invalidateQueries({
       queryKey: [...shopKeys.all, "products", shopId],
     });
-    await productsQuery.refetch();
+    await queryClient.invalidateQueries({
+      queryKey: [...shopKeys.all, "catalog", shopId],
+    });
     setSelected(new Set());
   }
 
@@ -115,54 +144,43 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
     setSelected(new Set(selectableIds));
   }
 
-  async function onDeleteOne(product: ShopProduct, hard = false) {
-    const id = Number(product.id);
-    const name = product.product_name ?? product.name ?? `#${id}`;
-    if (!Number.isFinite(id) || id <= 0) return;
-    const ok = hard
-      ? confirm(
-          `HARD delete "${name}" permanently?\n\nRemoves the product row, session/pre-booking links, and daily specials. Order lines keep their names but lose the product link. This cannot be undone.`,
-        )
-      : confirm(`Soft-delete product "${name}"?`);
-    if (!ok) return;
-    try {
-      await deleteShopProduct(shopId, id, hard);
-      appToast.success(hard ? "Product permanently deleted." : "Product soft-deleted.");
-      await refresh();
-    } catch (err) {
-      appToast.error(errorMessage(err, "Delete failed"));
-    }
+  function openAction(action: CatalogAction, rows: ShopProduct[]) {
+    const valid = rows.filter((p) => Number(p.id) > 0);
+    if (valid.length) setPending({ action, rows: valid });
   }
 
-  async function onBulkDelete(hard = false) {
-    const ids = [...selected];
-    if (!ids.length) return;
-    const ok = hard
-      ? confirm(
-          `HARD delete ${ids.length} selected product(s) permanently?\n\nThis cannot be undone.`,
-        )
-      : confirm(`Soft-delete ${ids.length} selected product(s)?`);
-    if (!ok) return;
-    setBusyDelete(true);
+  async function confirmAction() {
+    if (!pending) return;
+    const ids = pending.rows.map((p) => Number(p.id));
+    setBusy(true);
     try {
-      const result = await bulkDeleteShopProducts(shopId, ids, hard);
-      const { succeeded, failed, total } = result.summary;
-      const verb = hard ? "Hard-deleted" : "Deleted";
-      if (failed === 0) {
-        appToast.success(`${verb} ${succeeded}/${total} products.`);
+      if (pending.action === "restore") {
+        const result = await bulkRestoreShopProducts(shopId, ids);
+        const outcome = describeBulkOutcome("Restored", PRODUCT_NOUN, result);
+        appToast[outcome.tone](outcome.message);
       } else {
-        const sample = result.results
-          .filter((r) => !r.ok)
-          .slice(0, 3)
-          .map((r) => `${r.product_id}: ${r.error_code}`)
-          .join("; ");
-        appToast.error(`${verb} ${succeeded}, failed ${failed}. ${sample}`);
+        const hard = pending.action === "hard";
+        const result = await bulkDeleteShopProducts(shopId, ids, hard);
+        const outcome = describeBulkOutcome(
+          hard ? "Permanently deleted" : "Soft-deleted",
+          PRODUCT_NOUN,
+          {
+            summary: result.summary,
+            results: result.results.map((r) => ({
+              ok: r.ok,
+              error_code: r.error_code ?? null,
+              warning_code: r.warning_code ?? null,
+            })),
+          },
+        );
+        appToast[outcome.tone](outcome.message);
       }
+      setPending(null);
       await refresh();
     } catch (err) {
-      appToast.error(errorMessage(err, "Bulk delete failed"));
+      appToast.error(errorMessage(err, "Action failed"));
     } finally {
-      setBusyDelete(false);
+      setBusy(false);
     }
   }
 
@@ -247,7 +265,15 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
       {
         accessorKey: "status",
         header: "Status",
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        cell: ({ row }) =>
+          row.original.is_deleted ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+              <span className="size-1.5 rounded-full bg-amber-500" />
+              Deleted
+            </span>
+          ) : (
+            <StatusBadge status={row.original.status} />
+          ),
         meta: { label: "Status" },
         size: 110,
       },
@@ -312,6 +338,45 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
         cell: ({ row }) => {
           const product = row.original;
           const id = Number(product.id);
+          if (product.is_deleted) {
+            return (
+              <div className="flex items-center justify-end gap-0.5">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label="Restore product"
+                        onClick={() => openAction("restore", [product])}
+                      />
+                    }
+                  >
+                    <ArchiveRestoreIcon className="size-3.5 text-emerald-700" />
+                  </TooltipTrigger>
+                  <TooltipContent>Restore</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        aria-label="Hard delete product"
+                        onClick={() => openAction("hard", [product])}
+                      />
+                    }
+                  >
+                    <EraserIcon className="size-3.5" />
+                  </TooltipTrigger>
+                  <TooltipContent>Delete permanently</TooltipContent>
+                </Tooltip>
+              </div>
+            );
+          }
           return (
             <div className="flex items-center justify-end gap-0.5">
               <Tooltip>
@@ -342,7 +407,7 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
                       size="icon-xs"
                       variant="ghost"
                       aria-label="Soft delete product"
-                      onClick={() => void onDeleteOne(product, false)}
+                      onClick={() => openAction("soft", [product])}
                     />
                   }
                 >
@@ -359,13 +424,13 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
                       variant="ghost"
                       className="text-destructive hover:text-destructive"
                       aria-label="Hard delete product"
-                      onClick={() => void onDeleteOne(product, true)}
+                      onClick={() => openAction("hard", [product])}
                     />
                   }
                 >
                   <EraserIcon className="size-3.5" />
                 </TooltipTrigger>
-                <TooltipContent>Hard delete</TooltipContent>
+                <TooltipContent>Delete permanently</TooltipContent>
               </Tooltip>
             </div>
           );
@@ -373,18 +438,41 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
         size: 110,
       },
     ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allSelected, someSelected, selected]);
+
+  const pendingCount = pending?.rows.length ?? 0;
+  const pendingWhat =
+    pendingCount === 1 ? `"${productName(pending!.rows[0]!)}"` : `${pendingCount} products`;
+  const dialogCopy: Record<CatalogAction, { title: string; description: string }> = {
+    soft: {
+      title: `Soft delete ${pendingWhat}?`,
+      description:
+        "Hidden from the menu and the shop apps. You can restore from the Deleted filter.",
+    },
+    restore: {
+      title: `Restore ${pendingWhat}?`,
+      description:
+        "Back on the menu. If the category was deleted too, it is restored with the product.",
+    },
+    hard: {
+      title: `Delete ${pendingWhat} permanently?`,
+      description:
+        "Removes the product row, session and pre-booking links, add-on links and daily specials. Order lines keep their names but lose the product link. This cannot be undone.",
+    },
+  };
+  const filterLabel =
+    deletedFilter === "only" ? "deleted " : deletedFilter === "include" ? "" : "live ";
 
   return (
     <section className="max-w-none">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b pb-3">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b pb-3">
         <div className="min-w-0">
           <h3 className="text-base font-semibold tracking-tight">Products</h3>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {loading
               ? "Loading catalog…"
-              : `${items.length} product${items.length === 1 ? "" : "s"}`}
-            {selected.size > 0 ? ` · ${selected.size} selected` : ""}
+              : `${items.length} ${filterLabel}product${items.length === 1 ? "" : "s"}`}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -393,8 +481,11 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
             variant="outline"
             size="sm"
             onClick={() => void productsQuery.refetch()}
+            disabled={productsQuery.isFetching}
           >
-            <RefreshCwIcon className="size-3.5" />
+            <RefreshCwIcon
+              className={`size-3.5 ${productsQuery.isFetching ? "animate-spin" : ""}`}
+            />
             Refresh
           </Button>
           <Button
@@ -406,32 +497,80 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
             <UploadIcon className="size-3.5" />
             Import products
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={selected.size === 0 || busyDelete}
-            onClick={() => void onBulkDelete(false)}
-          >
-            <Trash2Icon className="size-3.5" />
-            Soft delete selected
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={selected.size === 0 || busyDelete}
-            onClick={() => void onBulkDelete(true)}
-          >
-            <EraserIcon className="size-3.5" />
-            Hard delete selected
-          </Button>
           <Button type="button" size="sm" onClick={openCreate}>
             <PlusIcon className="size-3.5" />
             Add product
           </Button>
         </div>
       </div>
+
+      <div className="mb-4">
+        <CatalogFilterChips
+          label="Show products"
+          value={deletedFilter}
+          onChange={(next) => {
+            setDeletedFilter(next);
+            setSelected(new Set());
+          }}
+          chips={[
+            { key: "exclude", label: "Live", count: summary?.products.active },
+            { key: "only", label: "Deleted", count: summary?.products.deleted },
+            {
+              key: "include",
+              label: "All",
+              count: summary
+                ? summary.products.active + summary.products.deleted
+                : undefined,
+            },
+          ]}
+        />
+      </div>
+
+      {selected.size > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+          <span className="text-sm font-medium">{selected.size} selected</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setSelected(new Set())}
+          >
+            Clear
+          </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={selectedLive.length === 0 || busy}
+              onClick={() => openAction("soft", selectedLive)}
+            >
+              <Trash2Icon className="size-3.5" />
+              Soft delete{selectedLive.length ? ` (${selectedLive.length})` : ""}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={selectedDeleted.length === 0 || busy}
+              onClick={() => openAction("restore", selectedDeleted)}
+            >
+              <ArchiveRestoreIcon className="size-3.5" />
+              Restore{selectedDeleted.length ? ` (${selectedDeleted.length})` : ""}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={busy}
+              onClick={() => openAction("hard", selectedRows)}
+            >
+              <EraserIcon className="size-3.5" />
+              Delete permanently ({selectedRows.length})
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {loading ? <LoadingState /> : null}
       {error ? (
@@ -440,7 +579,13 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
           onRetry={() => void productsQuery.refetch()}
         />
       ) : null}
-      {!loading && !error && items.length === 0 ? (
+      {!loading && !error && items.length === 0 && deletedFilter === "only" ? (
+        <EmptyState
+          title="No deleted products"
+          description="Soft-deleted products show here so you can restore or permanently delete them."
+        />
+      ) : null}
+      {!loading && !error && items.length === 0 && deletedFilter !== "only" ? (
         <EmptyState
           title="No products"
           description="Create a product or import a CSV bulk-create file."
@@ -470,11 +615,24 @@ export function ShopProductsTab({ shopId }: ShopProductsTabProps) {
           searchPlaceholder="Search products…"
           emptyMessage="No products match this search."
           getRowId={(row, index) => String(row.id ?? index)}
+          rowClassName={(row) => (row.is_deleted ? "bg-amber-500/[0.03]" : undefined)}
           initialPageSize={25}
           pageSizeOptions={[10, 25, 50, 100]}
         />
       ) : null}
 
+      <CatalogActionDialog
+        open={pending !== null}
+        action={pending?.action ?? "soft"}
+        title={pending ? dialogCopy[pending.action].title : ""}
+        description={pending ? dialogCopy[pending.action].description : ""}
+        names={pendingCount > 1 ? pending!.rows.map(productName) : []}
+        busy={busy}
+        onOpenChange={(next) => {
+          if (!next) setPending(null);
+        }}
+        onConfirm={() => void confirmAction()}
+      />
       <ShopProductFormDialog
         shopId={shopId}
         mode={formMode}

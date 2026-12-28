@@ -16,6 +16,7 @@ import {
   getShopPageAccess,
 } from "@/lib/api/shops";
 import { getRider, listRiders } from "@/lib/api/riders";
+import { getShopCatalogSummary } from "@/lib/api/shop-catalog";
 import {
   getVenuePicker,
   listVenuePickers,
@@ -24,7 +25,11 @@ import {
   getShopLink,
   getSyncStatus,
 } from "@/lib/api/pos";
-import type { ShopStatus, VenuePickerScope } from "@/types/api";
+import type {
+  ShopProductDeletedFilter,
+  ShopStatus,
+  VenuePickerScope,
+} from "@/types/api";
 
 type ShopListParams = {
   page?: number;
@@ -61,6 +66,9 @@ export const shopKeys = {
   syncStatus: (shopId: string) =>
     [...shopKeys.all, "sync-status", shopId] as const,
   whatsapp: (shopId: string) => [...shopKeys.all, "whatsapp", shopId] as const,
+  /** Products sub-navigation: catalog-summary, day-sessions, catalog-sessions, option-groups. */
+  catalog: (shopId: string, part: string) =>
+    [...shopKeys.all, "catalog", shopId, part] as const,
   pageAccess: (shopId: string) =>
     [...shopKeys.all, "page-access", shopId] as const,
 };
@@ -97,6 +105,7 @@ export function shopProductsQuery(
     q?: string;
     status?: string;
     availability?: string;
+    deleted?: ShopProductDeletedFilter;
     /** When true (default for the products tab), page through API max limit=100. */
     all?: boolean;
   },
@@ -113,6 +122,7 @@ export function shopProductsQuery(
             q: params?.q,
             status: params?.status,
             availability: params?.availability,
+            deleted: params?.deleted,
             pageSize: params?.limit,
           })
         : listShopProducts(shopId, params),
@@ -260,5 +270,13 @@ export function shopPageAccessQuery(shopId: string) {
     queryFn: () => getShopPageAccess(shopId),
     enabled: Boolean(shopId),
     staleTime: 15_000,
+  });
+}
+
+export function shopCatalogSummaryQuery(shopId: string) {
+  return queryOptions({
+    queryKey: shopKeys.catalog(shopId, "summary"),
+    queryFn: () => getShopCatalogSummary(shopId),
+    enabled: Boolean(shopId),
   });
 }

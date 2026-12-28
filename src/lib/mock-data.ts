@@ -1299,9 +1299,17 @@ export async function mockBulkDeleteShopCategories(
 
 export async function mockListShopProducts(
   _shopId: string,
-  params?: { q?: string; status?: string; availability?: string },
+  params?: {
+    q?: string;
+    status?: string;
+    availability?: string;
+    deleted?: "exclude" | "only" | "include";
+  },
 ): Promise<Paginated<ShopProduct>> {
-  let items = [...mockProducts];
+  const deleted = params?.deleted ?? "exclude";
+  let items = mockProducts.filter((p) =>
+    deleted === "include" ? true : Boolean(p.is_deleted) === (deleted === "only"),
+  );
   if (params?.q) {
     const q = params.q.toLowerCase();
     items = items.filter((p) =>
@@ -1477,8 +1485,36 @@ export async function mockDeleteShopProduct(
       { status: 422, code: "product_referenced_by_option_group" },
     );
   }
+  if (!_hard) {
+    if (mockProducts[index]!.is_deleted) {
+      throw Object.assign(new Error("Product not found"), {
+        status: 404,
+        code: "product_not_found",
+      });
+    }
+    mockProducts[index] = { ...mockProducts[index]!, is_deleted: true };
+    return delay({ ...mockProducts[index]! });
+  }
   const [removed] = mockProducts.splice(index, 1);
   return delay({ ...removed! });
+}
+
+/** Dev mode: products/bulk-restore. */
+export function mockRestoreShopProduct(productId: number) {
+  const index = mockProducts.findIndex((p) => Number(p.id) === productId);
+  if (index < 0) {
+    throw Object.assign(new Error("Product not found"), { code: "product_not_found" });
+  }
+  if (!mockProducts[index]!.is_deleted) {
+    throw Object.assign(new Error("Product is not deleted"), { code: "product_not_deleted" });
+  }
+  mockProducts[index] = { ...mockProducts[index]!, is_deleted: false };
+}
+
+/** Dev mode: counts for the catalog sub-navigation. */
+export function mockProductCounts() {
+  const deleted = mockProducts.filter((p) => p.is_deleted).length;
+  return { active: mockProducts.length - deleted, deleted };
 }
 
 export async function mockBulkCreateShopProducts(

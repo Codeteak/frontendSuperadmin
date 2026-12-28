@@ -22,7 +22,7 @@ import { ShopPosTab } from "@/components/shops/shop-pos-tab";
 import { ShopWhatsAppTab } from "@/components/shops/shop-whatsapp-tab";
 import { ShopCategoriesTab } from "@/components/shops/shop-categories-tab";
 import { ShopBannersTab } from "@/components/shops/shop-banners-tab";
-import { ShopProductsTab } from "@/components/shops/shop-products-tab";
+import { ShopCatalogSection } from "@/components/shops/catalog/shop-catalog-section";
 import {
   ShopConfirmDialog,
   type ShopConfirmPhase,
@@ -553,7 +553,7 @@ export default function ShopDetailPage() {
         {tab === "ecom" ? (
           <ShopEcomTab shop={shop} onSaved={loadShop} />
         ) : null}
-        {tab === "products" ? <ShopProductsTab shopId={shopId} /> : null}
+        {tab === "products" ? <ShopCatalogSection shopId={shopId} /> : null}
         {tab === "categories" ? <ShopCategoriesTab shopId={shopId} /> : null}
         {tab === "banners" ? (
           <ShopBannersTab shopId={shopId} shop={shop} />

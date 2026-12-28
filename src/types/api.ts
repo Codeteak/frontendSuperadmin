@@ -401,6 +401,8 @@ export type ShopProduct = {
   pos_id?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  /** Soft-deleted (listed only with deleted=only|include). */
+  is_deleted?: boolean;
   /** Present on create when a soft-deleted same name was restored */
   restored?: boolean;
   warning_code?: string | null;
@@ -1070,3 +1072,94 @@ export type CustomerMergeListResult = {
   total: number;
 };
 
+
+/** GET /v2/shops/:shop_id/products `deleted` filter. */
+export type ShopProductDeletedFilter = "exclude" | "only" | "include";
+
+export type ShopCatalogExtraKind = "day-sessions" | "catalog-sessions" | "option-groups";
+
+export type ShopDaySessionHours = Record<string, Array<{ open: string; close: string }>>;
+
+/** GET /v2/shops/:shop_id/day-sessions item. Soft delete = is_active false. */
+export type ShopDaySession = {
+  id: number;
+  key: string;
+  name: string;
+  name_alt: string | null;
+  description: string | null;
+  /** Default sessions Yaadro creates for every shop; cannot be deleted. */
+  is_system: boolean;
+  is_all_day: boolean;
+  is_active: boolean;
+  sort_order: number;
+  schedule: ShopDaySessionHours | null;
+  product_count: number;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** GET /v2/shops/:shop_id/catalog-sessions item. Soft delete = is_active false. */
+export type ShopCatalogSession = {
+  id: number;
+  key: string;
+  name: string;
+  name_alt: string | null;
+  description: string | null;
+  image_url: string | null;
+  /** The default session (Today's Special); cannot be deleted. */
+  is_default: boolean;
+  is_active: boolean;
+  sort_order: number;
+  product_count: number;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** GET /v2/shops/:shop_id/option-groups item. Soft delete = is_active false. */
+export type ShopOptionGroup = {
+  id: number;
+  key: string;
+  name: string;
+  name_alt: string | null;
+  kind: "modifier" | "variant" | string;
+  selection_type: "single" | "multi" | string;
+  min_select: number;
+  max_select: number;
+  required: boolean;
+  is_active: boolean;
+  sort_order: number;
+  source: string;
+  option_count: number;
+  target_count: number;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ShopCatalogListResponse<T> = { items: T[]; total: number };
+
+/** GET /v2/shops/:shop_id/catalog-summary */
+export type ShopCatalogSummary = {
+  products: { active: number; deleted: number };
+  day_sessions: { total: number; inactive: number };
+  catalog_sessions: { total: number; inactive: number };
+  option_groups: { total: number; inactive: number };
+};
+
+export type BulkCatalogRowResult = {
+  index: number;
+  ok: boolean;
+  id: number;
+  error_code: string | null;
+  message: string | null;
+  warning_code: string | null;
+  warning: string | null;
+};
+
+/** bulk-delete / bulk-restore response for catalog extras and products/bulk-restore. */
+export type BulkCatalogResult = {
+  results: BulkCatalogRowResult[];
+  summary: { total: number; succeeded: number; failed: number };
+};

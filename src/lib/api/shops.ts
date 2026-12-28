@@ -61,6 +61,7 @@ import type {
   ShopBannerVerifyResponse,
   ShopCategory,
   ShopProduct,
+  ShopProductDeletedFilter,
   ShopProductCreateInput,
   ShopProductUpdateInput,
   ShopStatus,
@@ -471,6 +472,7 @@ export function listShopProducts(
     q?: string;
     status?: string;
     availability?: string;
+    deleted?: ShopProductDeletedFilter;
   },
 ) {
   if (isDevelopmentMode()) return mockListShopProducts(shopId, params);
@@ -506,6 +508,7 @@ export async function listAllShopProducts(
     q?: string;
     status?: string;
     availability?: string;
+    deleted?: ShopProductDeletedFilter;
     pageSize?: number;
   },
 ) {
@@ -524,6 +527,7 @@ export async function listAllShopProducts(
       q: params?.q,
       status: params?.status,
       availability: params?.availability,
+      deleted: params?.deleted,
     });
     const items = data.items ?? [];
     all.push(...items);
