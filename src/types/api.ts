@@ -647,6 +647,11 @@ export type PosTemplate = PosTemplateSummary & {
   config?: Record<string, unknown>;
 };
 
+export type PosYaadroOrderIds = {
+  prefix: string;
+  from_order_id: number;
+};
+
 export type PosShopLink = {
   id?: number;
   shop_id: string;
@@ -686,6 +691,8 @@ export type PosShopLink = {
   menu_owner?: "shop" | "saleculator_v2" | string | null;
   /** Saleculator only: POS catalog / outlet id bound for menu sync v2 */
   source_catalog_id?: string | null;
+  /** Pull POS other than Saleculator: prefix on Yaadro order IDs, null when off. */
+  yaadro_order_ids?: PosYaadroOrderIds | null;
   last_catalog_sync_at?: string | null;
   last_order_sync_at?: string | null;
   sync_error?: string | null;
@@ -760,6 +767,8 @@ export type PatchPosLinkFeaturesInput = {
   catalog_sync_enabled?: boolean;
   order_push_enabled?: boolean;
   order_pull_enabled?: boolean;
+  /** Pull POS other than Saleculator only. The server picks the starting order. */
+  yaadro_order_ids_enabled?: boolean;
 };
 
 export type PosTestMapInput = {

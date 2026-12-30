@@ -11,6 +11,7 @@ import {
   ShopConfirmDialog,
   type ShopConfirmPhase,
 } from "@/components/shops/shop-confirm-dialog";
+import { ShopPosOrderIdPrefix } from "@/components/shops/shop-pos-order-id-prefix";
 import { IntegrationTokenDialog } from "@/components/shops/integration-token-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1188,6 +1189,15 @@ function ShopPosTabContent({ shopId }: { shopId: string }) {
                 </ol>
               ) : null}
             </div>
+          ) : null}
+          {link.yaadro_order_ids !== undefined ? (
+            <ShopPosOrderIdPrefix
+              shopId={shopId}
+              shopName={shopDisplayName}
+              posName={displayPosProviderName(link.provider)}
+              value={link.yaadro_order_ids}
+              onChanged={linkQuery.refetch}
+            />
           ) : null}
           <DetailList
             items={[

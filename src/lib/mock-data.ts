@@ -2549,6 +2549,14 @@ export async function mockAttachShopLink(
     order_pull_enabled,
     menu_owner: menuOwner,
     source_catalog_id: sourceCatalogId,
+    ...(pull
+      ? {
+          yaadro_order_ids:
+            existing?.provider === input.provider
+              ? (existing.yaadro_order_ids ?? null)
+              : null,
+        }
+      : {}),
     last_catalog_sync_at: existing?.last_catalog_sync_at ?? null,
     last_order_sync_at: existing?.last_order_sync_at ?? null,
     sync_error: null,
@@ -2585,9 +2593,30 @@ export async function mockPatchLinkFeatures(
       },
     );
   }
+  const { yaadro_order_ids_enabled: prefixEnabled, ...flags } = input;
+  if (
+    prefixEnabled !== undefined &&
+    !isPullPosProfile(existing.provider, existing.connector_type)
+  ) {
+    const message = "Prefixed Yaadro order ids are not available for this POS";
+    throw Object.assign(new Error(message), {
+      status: 400,
+      body: { code: "yaadro_order_ids_not_supported", message },
+    });
+  }
   mockShopLinks[shopId] = {
     ...existing,
-    ...input,
+    ...flags,
+    ...(prefixEnabled !== undefined
+      ? {
+          yaadro_order_ids: prefixEnabled
+            ? (existing.yaadro_order_ids ?? {
+                prefix: "YD-",
+                from_order_id: 46500,
+              })
+            : null,
+        }
+      : {}),
     updated_at: new Date().toISOString(),
   };
   return delay(mockShopLinks[shopId]);
